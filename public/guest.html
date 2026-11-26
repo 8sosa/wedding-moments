@@ -17,15 +17,16 @@
   </div>
   <p id="nf" class="err" style="text-align:center;display:none">This link doesn't look right. Please ask the couple for a new one.</p>
 </div>
+<script src="/vendor/blob-client.js"></script>
 <script>
 const code=location.pathname.split('/')[2],$=id=>document.getElementById(id);
-let cap=30,queue=[],active=0,done=0;
+let cap=30,mode='blob',queue=[],active=0,done=0;
 const store={get:k=>{try{return localStorage.getItem(k)||''}catch{return''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
 $('name').value=store.get('wm_name');
 $('name').oninput=()=>store.set('wm_name',$('name').value);
 
 fetch('/api/events/'+code).then(r=>r.ok?r.json():Promise.reject()).then(e=>{
-  cap=e.maxVideoSeconds;$('cap').textContent=cap;
+  cap=e.maxVideoSeconds;mode=e.uploadMode;$('cap').textContent=cap;
   $('title').textContent=e.couple;document.title=e.couple+' · share your photos';
   $('sub').textContent='Add the photos and videos you take today. They go straight to the couple.';
   $('main').style.display='block';
@@ -59,19 +60,33 @@ async function send(it){
   }
   for(let attempt=1;attempt<=3;attempt++){
     try{
-      const r=await xhr(it);
-      if(r.ok){it.status.textContent='Uploaded ✓';it.status.className='ok';it.bar.style.width='100%';
-        if(r.json.thumb)it.row.querySelector('img').src=r.json.thumb;done++;$('count').textContent=`${done} uploaded from this phone. Thank you!`;return}
-      if(r.status>=400&&r.status<500)return fail(it,r.json.error||'Could not upload');
+      if(!it.url){ it.status.textContent='Uploading 0%'; it.url=await transfer(it); }   // step 1: file -> storage
+      it.status.textContent='Processing…'; it.bar.style.width='100%';
+      const r=await fetch('/api/events/'+code+'/media',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({url:it.url,guest:$('name').value.trim(),contentType:it.file.type,size:it.file.size})});   // step 2: verify + record
+      const j=await r.json().catch(()=>({}));
+      if(r.ok){it.status.textContent='Uploaded ✓';it.status.className='ok';
+        if(j.thumb)it.row.querySelector('img').src=j.thumb;done++;$('count').textContent=`${done} uploaded from this phone. Thank you!`;return}
+      if(r.status>=400&&r.status<500)return fail(it,j.error||'Could not upload');
       throw new Error('server');
     }catch(e){ if(attempt==3)return fail(it,'Upload failed. Check your connection and add it again.');
       it.status.textContent=`Retrying (${attempt}/2)…`;await new Promise(r=>setTimeout(r,1500*attempt)) }
   }
 }
-function xhr(it){return new Promise((res,rej)=>{
-  const fd=new FormData();fd.append('guest',$('name').value.trim());fd.append('file',it.file);
-  const x=new XMLHttpRequest();x.open('POST','/api/events/'+code+'/upload');
-  x.upload.onprogress=e=>{if(e.lengthComputable){it.bar.style.width=(e.loaded/e.total*100)+'%';it.status.textContent='Uploading '+Math.round(e.loaded/e.total*100)+'%'}};
-  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}res({ok:x.status<300,status:x.status,json:j})};
-  x.onerror=()=>rej(new Error('net'));x.send(fd)})}
+const progress=(it,pct)=>{it.bar.style.width=pct+'%';it.status.textContent='Uploading '+Math.round(pct)+'%'};
+const rand=()=>Math.random().toString(36).slice(2,10);
+async function transfer(it){
+  const ext=(it.file.name.match(/\.[a-z0-9]{1,5}$/i)||[''])[0].toLowerCase();
+  if(mode==='blob'){ // straight from the phone to Vercel Blob (no size limit from our server)
+    const b=await WMBlob.upload(`${code}/${rand()}${ext}`,it.file,{access:'public',handleUploadUrl:`/api/events/${code}/blob-token`,
+      contentType:it.file.type,multipart:it.file.size>15*1024*1024,onUploadProgress:e=>progress(it,e.percentage)});
+    return b.url;
+  }
+  return new Promise((res,rej)=>{ // local dev server
+    const fd=new FormData();fd.append('file',it.file);
+    const x=new XMLHttpRequest();x.open('POST','/api/events/'+code+'/local-upload');
+    x.upload.onprogress=e=>{if(e.lengthComputable)progress(it,e.loaded/e.total*100)};
+    x.onload=()=>{try{x.status<300?res(JSON.parse(x.responseText).url):rej(new Error('upload'))}catch(e){rej(e)}};
+    x.onerror=()=>rej(new Error('net'));x.send(fd)});
+}
 </script></body></html>

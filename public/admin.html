@@ -27,7 +27,7 @@
     <details style="margin-top:12px"><summary>Options</summary>
       <div class="row">
         <div style="flex:1;min-width:160px"><label>Collage: max pictures</label><input type="number" id="oC" value="24" min="4" max="60"></div>
-        <div style="flex:1;min-width:160px"><label>Video: max items</label><input type="number" id="oI" value="20" min="3" max="60"></div>
+        <div style="flex:1;min-width:160px"><label>Video: max items</label><input type="number" id="oI" value="12" min="3" max="60"></div>
         <div style="flex:1;min-width:160px"><label>Video: seconds per clip</label><input type="number" id="oS" value="5" min="2" max="30"></div>
       </div>
     </details>
@@ -58,10 +58,10 @@ async function load(){
   clearTimeout(timer);timer=setTimeout(load,running.length?3000:10000);
 }
 function renderGen(g){
-  $('gen').innerHTML=g.map(f=>{const u=f.url+'?v='+f.version;
+  $('gen').innerHTML=g.map(f=>{const u=f.url;
     return f.name.endsWith('.jpg')
-      ?`<div><img src="${u}" alt="Collage"><p><a class="btn sm" href="${f.url}?download=1">Download collage</a></p></div>`
-      :`<div><video src="${u}" controls playsinline preload="metadata"></video><p><a class="btn sm" href="${f.url}?download=1">Download video</a></p></div>`}).join('')}
+      ?`<div><img src="${u}" alt="Collage"><p><a class="btn sm" href="${f.downloadUrl}">Download collage</a></p></div>`
+      :`<div><video src="${u}" controls playsinline preload="metadata"></video><p><a class="btn sm" href="${f.downloadUrl}">Download video</a></p></div>`}).join('')}
 function renderGroups(media){
   $('empty').style.display=media.length?'none':'block';
   const by={};media.forEach(m=>(by[m.guest]=by[m.guest]||[]).push(m));
