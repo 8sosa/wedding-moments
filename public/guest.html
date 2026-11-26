@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Share your photos</title><link rel="stylesheet" href="/style.css"></head><body>
+<div class="wrap">
+  <div class="kicker" id="kick">Share your moments</div>
+  <h1 id="title">&nbsp;</h1>
+  <p class="sub" id="sub"></p>
+  <div id="main" style="display:none">
+    <div class="card">
+      <label for="name">Your name</label>
+      <input type="text" id="name" placeholder="So the couple knows who took them" maxlength="40">
+      <input type="file" id="pick" accept="image/*,video/*" multiple hidden>
+      <button class="btn big block" id="add" style="margin-top:16px">Add photos &amp; videos</button>
+      <p class="muted" style="text-align:center;margin:10px 0 0">Videos can be up to <b id="cap">30</b> seconds each.</p>
+    </div>
+    <div class="list" id="list"></div>
+    <p class="muted" id="count" style="text-align:center"></p>
+  </div>
+  <p id="nf" class="err" style="text-align:center;display:none">This link doesn't look right. Please ask the couple for a new one.</p>
+</div>
+<script>
+const code=location.pathname.split('/')[2],$=id=>document.getElementById(id);
+let cap=30,queue=[],active=0,done=0;
+const store={get:k=>{try{return localStorage.getItem(k)||''}catch{return''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+$('name').value=store.get('wm_name');
+$('name').oninput=()=>store.set('wm_name',$('name').value);
+
+fetch('/api/events/'+code).then(r=>r.ok?r.json():Promise.reject()).then(e=>{
+  cap=e.maxVideoSeconds;$('cap').textContent=cap;
+  $('title').textContent=e.couple;document.title=e.couple+' · share your photos';
+  $('sub').textContent='Add the photos and videos you take today. They go straight to the couple.';
+  $('main').style.display='block';
+}).catch(()=>{$('nf').style.display='block';$('title').textContent=''});
+
+$('add').onclick=()=>{ if(!$('name').value.trim()){$('name').focus();$('name').placeholder='Please enter your name first';return} $('pick').click() };
+$('pick').onchange=()=>{ [...$('pick').files].forEach(enqueue); $('pick').value=''; pump(); };
+
+function videoDuration(file){return new Promise(res=>{
+  const v=document.createElement('video');v.preload='metadata';const u=URL.createObjectURL(file);
+  const end=d=>{URL.revokeObjectURL(u);res(d)};v.onloadedmetadata=()=>end(v.duration);v.onerror=()=>end(null);setTimeout(()=>end(null),4000);v.src=u})}
+
+function enqueue(file){
+  const row=document.createElement('div');row.className='item';
+  const isV=file.type.startsWith('video/');
+  row.innerHTML=`<img alt=""><div class="t"><b></b><span class="muted">Waiting…</span><div class="bar"><i></i></div></div>`;
+  row.querySelector('b').textContent=file.name;
+  if(!isV){const u=URL.createObjectURL(file);const im=row.querySelector('img');im.src=u;im.onload=()=>URL.revokeObjectURL(u)}
+  $('list').prepend(row);
+  const it={file,row,isV,status:row.querySelector('span'),bar:row.querySelector('i')};
+  queue.push(it);
+}
+function fail(it,msg){it.status.textContent=msg;it.status.className='err';it.bar.parentNode.remove()}
+async function pump(){
+  while(active<2&&queue.length){const it=queue.shift();active++;send(it).finally(()=>{active--;pump()})}
+}
+async function send(it){
+  if(it.isV){ // client-side check for a quick, friendly message; the server enforces it too
+    const d=await videoDuration(it.file);
+    if(d&&d>cap+0.5)return fail(it,`Too long (${Math.round(d)}s). Please trim to ${cap}s or less.`);
+  }
+  for(let attempt=1;attempt<=3;attempt++){
+    try{
+      const r=await xhr(it);
+      if(r.ok){it.status.textContent='Uploaded ✓';it.status.className='ok';it.bar.style.width='100%';
+        if(r.json.thumb)it.row.querySelector('img').src=r.json.thumb;done++;$('count').textContent=`${done} uploaded from this phone. Thank you!`;return}
+      if(r.status>=400&&r.status<500)return fail(it,r.json.error||'Could not upload');
+      throw new Error('server');
+    }catch(e){ if(attempt==3)return fail(it,'Upload failed. Check your connection and add it again.');
+      it.status.textContent=`Retrying (${attempt}/2)…`;await new Promise(r=>setTimeout(r,1500*attempt)) }
+  }
+}
+function xhr(it){return new Promise((res,rej)=>{
+  const fd=new FormData();fd.append('guest',$('name').value.trim());fd.append('file',it.file);
+  const x=new XMLHttpRequest();x.open('POST','/api/events/'+code+'/upload');
+  x.upload.onprogress=e=>{if(e.lengthComputable){it.bar.style.width=(e.loaded/e.total*100)+'%';it.status.textContent='Uploading '+Math.round(e.loaded/e.total*100)+'%'}};
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}res({ok:x.status<300,status:x.status,json:j})};
+  x.onerror=()=>rej(new Error('net'));x.send(fd)})}
+</script></body></html>

@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wedding Moments</title><link rel="stylesheet" href="/style.css"></head><body>
+<div class="wrap">
+  <div class="kicker">Wedding Moments</div>
+  <h1>Every guest's photos &amp; videos, in one place</h1>
+  <p class="sub">Create a link for your wedding. Guests add what they capture, and you get one folder, a collage and a highlight video.</p>
+
+  <form id="f" class="card">
+    <label>Couple's names</label><input type="text" id="couple" placeholder="Amaka &amp; Tunde" required maxlength="80">
+    <label>Wedding date (optional)</label><input type="date" id="date">
+    <p class="muted">Guest videos are limited to 30 seconds each.</p>
+    <button class="btn block" style="margin-top:10px">Create our wedding link</button>
+    <p id="e" class="err"></p>
+  </form>
+
+  <div id="done" class="card" style="display:none">
+    <h2>Share with guests</h2>
+    <div class="linkbox"><input type="text" id="gurl" readonly><button class="btn sm" data-copy="gurl">Copy</button></div>
+    <img class="qr" id="qr" alt="QR code for guests">
+    <p class="muted" style="text-align:center">Print this QR code on table cards or the programme.</p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+    <h2>Your private dashboard</h2>
+    <div class="warn">Save this link. It's the only way to open your gallery, collage and video. Don't share it with guests.</div>
+    <div class="linkbox" style="margin-top:10px"><input type="text" id="aurl" readonly><button class="btn sm" data-copy="aurl">Copy</button></div>
+    <a class="btn block" id="open" style="margin-top:14px">Open dashboard</a>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+$('f').onsubmit=async ev=>{ev.preventDefault();$('e').textContent='';
+  const r=await fetch('/api/events',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({couple:$('couple').value,date:$('date').value})});
+  const j=await r.json(); if(!r.ok){$('e').textContent=j.error;return}
+  $('gurl').value=j.guestUrl;$('aurl').value=j.adminUrl;$('open').href=j.adminUrl;
+  $('qr').src='/api/qr?url='+encodeURIComponent(j.guestUrl);
+  $('f').style.display='none';$('done').style.display='block';
+  try{localStorage.setItem('wm_admin',j.adminUrl)}catch{}
+};
+document.addEventListener('click',e=>{const id=e.target.dataset&&e.target.dataset.copy;if(!id)return;
+  const i=$(id);i.select();navigator.clipboard?navigator.clipboard.writeText(i.value):document.execCommand('copy');e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy',1500)});
+</script></body></html>

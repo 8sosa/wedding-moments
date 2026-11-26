@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Our wedding memories</title><link rel="stylesheet" href="/style.css"></head><body>
+<div class="wrap wide">
+  <div class="kicker">Your dashboard</div>
+  <h1 id="title">&nbsp;</h1><p class="sub" id="date"></p>
+
+  <div class="stats"><div class="stat"><b id="sp">0</b>photos</div><div class="stat"><b id="sv">0</b>videos</div><div class="stat"><b id="sg">0</b>guests</div></div>
+
+  <div class="card">
+    <h2>Invite guests</h2>
+    <div class="row" style="align-items:flex-start">
+      <div style="flex:1;min-width:240px">
+        <div class="linkbox"><input type="text" id="gurl" readonly><button class="btn sm" id="copy">Copy</button></div>
+        <p class="muted">Guests open this link, enter their name and add photos and videos (videos up to 30s).</p>
+      </div>
+      <img class="qr" id="qr" style="margin:0;width:120px" alt="QR">
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Make content</h2>
+    <div class="row">
+      <button class="btn" id="mkC">Create collage</button>
+      <button class="btn" id="mkV">Create highlight video</button>
+      <a class="btn ghost" id="zip">Download everything (.zip)</a>
+    </div>
+    <details style="margin-top:12px"><summary>Options</summary>
+      <div class="row">
+        <div style="flex:1;min-width:160px"><label>Collage: max pictures</label><input type="number" id="oC" value="24" min="4" max="60"></div>
+        <div style="flex:1;min-width:160px"><label>Video: max items</label><input type="number" id="oI" value="20" min="3" max="60"></div>
+        <div style="flex:1;min-width:160px"><label>Video: seconds per clip</label><input type="number" id="oS" value="5" min="2" max="30"></div>
+      </div>
+    </details>
+    <p class="muted" id="jobmsg"></p>
+    <div class="gen" id="gen"></div>
+  </div>
+
+  <div class="card"><h2>All uploads</h2><div id="groups"></div><p class="muted" id="empty">Nothing yet. Share the guest link!</p></div>
+</div>
+<div class="modal" id="modal"></div>
+<script>
+const token=location.pathname.split('/')[2],api='/api/admin/'+token,$=id=>document.getElementById(id);
+let timer,lastGen='';
+$('zip').href=api+'/download.zip';
+async function load(){
+  const r=await fetch(api);if(!r.ok){document.body.innerHTML='<div class="wrap"><h1>Link not found</h1></div>';return}
+  const d=await r.json();
+  $('title').textContent=d.couple;$('date').textContent=d.date||'';document.title=d.couple+' · memories';
+  $('sp').textContent=d.stats.photos;$('sv').textContent=d.stats.videos;$('sg').textContent=d.stats.guests;
+  $('gurl').value=d.guestUrl;if(!$('qr').src)$('qr').src='/api/qr?url='+encodeURIComponent(d.guestUrl);
+  const running=Object.entries(d.jobs).filter(([,j])=>j.status==='running').map(([k])=>k==='collage'?'collage':'video');
+  const errs=Object.entries(d.jobs).filter(([,j])=>j.status==='error').map(([k,j])=>`${k}: ${j.error}`);
+  $('jobmsg').textContent=running.length?`Creating your ${running.join(' and ')}… this can take a minute or two.`:(errs.length?'Something went wrong: '+errs.join('; '):'');
+  $('jobmsg').className='muted'+(errs.length&&!running.length?' err':'');
+  $('mkC').disabled=$('mkV').disabled=running.length>0;
+  const sig=JSON.stringify(d.generated);if(sig!==lastGen){lastGen=sig;renderGen(d.generated)}
+  renderGroups(d.media);
+  clearTimeout(timer);timer=setTimeout(load,running.length?3000:10000);
+}
+function renderGen(g){
+  $('gen').innerHTML=g.map(f=>{const u=f.url+'?v='+f.version;
+    return f.name.endsWith('.jpg')
+      ?`<div><img src="${u}" alt="Collage"><p><a class="btn sm" href="${f.url}?download=1">Download collage</a></p></div>`
+      :`<div><video src="${u}" controls playsinline preload="metadata"></video><p><a class="btn sm" href="${f.url}?download=1">Download video</a></p></div>`}).join('')}
+function renderGroups(media){
+  $('empty').style.display=media.length?'none':'block';
+  const by={};media.forEach(m=>(by[m.guest]=by[m.guest]||[]).push(m));
+  $('groups').innerHTML=Object.entries(by).map(([g,ms])=>`<details open><summary>${esc(g)} <span class="muted">(${ms.length})</span></summary><div class="grid">`+
+    ms.map(m=>`<div class="cell" data-id="${m.id}"><img loading="lazy" src="${m.thumb}" alt="">${m.type==='video'?`<span class="badge">▶ ${Math.round(m.duration)}s</span>`:''}<button class="x" title="Remove" data-del="${m.id}">×</button></div>`).join('')+`</div></details>`).join('');
+  window._m=Object.fromEntries(media.map(m=>[m.id,m]));
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.addEventListener('click',async e=>{
+  const del=e.target.dataset&&e.target.dataset.del;
+  if(del){e.stopPropagation();if(confirm('Remove this from your gallery?')){await fetch(api+'/media/'+del,{method:'DELETE'});load()}return}
+  const cell=e.target.closest&&e.target.closest('.cell');
+  if(cell){const m=window._m[cell.dataset.id];$('modal').innerHTML=m.type==='video'?`<video src="${m.src}" controls autoplay playsinline></video>`:`<img src="${m.src}" alt="">`;$('modal').classList.add('on');return}
+  if(e.target.id==='modal'){$('modal').classList.remove('on');$('modal').innerHTML=''}
+});
+async function start(kind,body){const r=await fetch(api+'/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){const j=await r.json();$('jobmsg').textContent=j.error;$('jobmsg').className='muted err';return}load()}
+$('mkC').onclick=()=>start('collage',{max:+$('oC').value});
+$('mkV').onclick=()=>start('highlight',{maxItems:+$('oI').value,clipSeconds:+$('oS').value});
+$('copy').onclick=()=>{$('gurl').select();navigator.clipboard?navigator.clipboard.writeText($('gurl').value):document.execCommand('copy');$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1500)};
+load();
+</script></body></html>
