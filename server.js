@@ -35,10 +35,9 @@ const background = p => { p = p.catch(err => console.error('background job faile
 const app = express();
 app.set('trust proxy', true);
 app.use(express.json({ limit: '1mb' }));
-if (storage.mode() === 'local') {
-  app.use('/files', express.static(storage.ROOT, { index: false, dotfiles: 'deny' }));
-  app.use(express.static(path.join(__dirname, 'public')));
-}
+if (storage.mode() === 'local') app.use('/files', express.static(storage.ROOT, { index: false, dotfiles: 'deny' }));
+// Serve the web pages from the function itself, so it works whether or not Vercel's CDN picks up public/.
+app.use(express.static(path.join(__dirname, 'public')));
 
 const getEvent = async id => (await query('SELECT * FROM events WHERE id=$1', [id]))[0];
 const getAdmin = async token => (await query('SELECT * FROM events WHERE admin_token=$1', [token]))[0];

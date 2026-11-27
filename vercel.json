@@ -2,7 +2,7 @@
   "functions": {
     "server.js": {
       "maxDuration": 300,
-      "includeFiles": "{fonts/**,node_modules/ffmpeg-static/**}",
+      "includeFiles": "{public/**,fonts/**,node_modules/ffmpeg-static/**}",
       "excludeFiles": "{node_modules/@electric-sql/**,node_modules/esbuild/**,node_modules/@esbuild/**}"
     }
   },
