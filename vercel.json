@@ -1,13 +1,12 @@
 {
   "functions": {
-    "api/index.js": {
+    "server.js": {
       "maxDuration": 300,
       "includeFiles": "{fonts/**,node_modules/ffmpeg-static/**}",
       "excludeFiles": "{node_modules/@electric-sql/**,node_modules/esbuild/**,node_modules/@esbuild/**}"
     }
   },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api" },
     { "source": "/g/:id", "destination": "/guest.html" },
     { "source": "/a/:token", "destination": "/admin.html" }
   ]

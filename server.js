@@ -282,4 +282,7 @@ app.get('/g/:id', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'gu
 app.get('/a/:token', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 
 if (require.main === module) app.listen(PORT, () => console.log(`Wedding Moments on :${PORT} (storage: ${storage.mode()}, db: ${process.env.DATABASE_URL ? 'neon' : 'local pglite'})`));
-module.exports = { app, MAX_VIDEO_SECONDS };
+// Vercel's Express preset detects this file and needs the app as the module's default export.
+module.exports = app;
+module.exports.app = app;
+module.exports.MAX_VIDEO_SECONDS = MAX_VIDEO_SECONDS;
