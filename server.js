@@ -194,7 +194,7 @@ app.get('/api/admin/:token/download.zip', ...withAdmin(async (req, res) => {
   const e = req.event;
   const rows = await query('SELECT * FROM media WHERE event_id=$1 ORDER BY created_at', [e.id]);
   res.attachment(`${slug(e.couple)}-wedding-memories.zip`);
-  const zip = new archiver.ZipArchive({ store: true }); // photos/videos are already compressed
+  const zip = archiver("zip", { store: true }); // photos/videos are already compressed
   zip.on('error', err => { console.error(err); res.end(); });
   zip.pipe(res);
   for (const m of rows) {
